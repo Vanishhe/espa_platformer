@@ -10,7 +10,12 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_82age"]
 size = Vector2(18, 28)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_stomp"]
+size = Vector2(18, 8)
+
 [node name="Player" type="CharacterBody2D" unique_id=1551709442]
+collision_layer = 2
+collision_mask = 1
 script = ExtResource("1_8afob")
 
 [node name="Legs" type="AnimatedSprite2D" parent="." unique_id=1175500714]
@@ -49,3 +54,11 @@ sprite_frames = ExtResource("6_qek5x")
 animation = &"idle"
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=2132430587]
+
+[node name="StompBox" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 4
+
+[node name="Shape" type="CollisionShape2D" parent="StompBox"]
+position = Vector2(0, 14)
+shape = SubResource("RectangleShape2D_stomp")

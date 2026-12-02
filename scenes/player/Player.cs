@@ -22,10 +22,23 @@ public partial class Player : CharacterBody2D
 	// стрельба
 	[Export] public float FireCooldown = 0.26f;
 	[Export] public float LaserRange = 420f;
-	// 1 = стены, 2 = жуки
-	[Export] public uint LaserMask = 3;
+	// 1 = стены, 4 = жуки (слой 3)
+	[Export] public uint LaserMask = 5;
 	// насколько можно отклонить ствол от горизонта, в градусах
 	[Export(PropertyHint.Range, "0,80,1,degrees")] public float MaxAimDegrees = 15f;
+	// отскок при прыжке на жука
+	[Export] public float StompBounce = 320f;
+
+	// здоровье
+	[Export] public int MaxHealth = 3;
+	// неуязвимость после удара, в секундах
+	[Export] public float InvulnerableTime = 1f;
+	// отбрасывание при ударе
+	[Export] public float HurtKnockback = 240f;
+	[Export] public float HurtKnockup = 220f;
+
+	// сколько пикселей крови на лице после 1-го, 2-го и 3-го удара
+	[Export] public int[] BloodPixelCounts = { 1, 3, 5 };
 
 	// "Torso" ведёт анимацию, "Legs"/"Hands" синхронизируются с ним.
 	private AnimatedSprite2D _torso;
@@ -49,8 +62,35 @@ public partial class Player : CharacterBody2D
 	private float _aimAngle;
 	private bool _wasOnFloor = true;
 	private float _landTimer;
+	private float _stompTimer;
 	private float _coyote;
 	private float _buffer;
+
+	private int _hp;
+	private float _invulnTimer;
+	private bool _dead;
+	private AnimatedSprite2D _deathSprite;
+	private SpriteFrames _deathFrames;
+
+	// пиксели крови на лице (индикация HP)
+	private readonly List<Sprite2D> _faceBlood = new();
+	private readonly List<Vector2> _bloodOffsets = new();
+	private readonly Dictionary<(string, int), FaceSample> _faceCache = new();
+	private readonly Dictionary<(string, int), FaceSample> _deathFaceCache = new();
+	private Texture2D _bloodPixel;
+	private int _hitsTaken;
+
+	private readonly struct FaceSample
+	{
+		public readonly Vector2 Center;
+		public readonly Vector2[] Pixels;
+
+		public FaceSample(Vector2 center, Vector2[] pixels)
+		{
+			Center = center;
+			Pixels = pixels;
+		}
+	}
 
 	// кэш вертикальной позиции кисти для каждой (анимация, кадр)
 	private readonly Dictionary<(string, int), float> _gripYCache = new();
@@ -60,6 +100,8 @@ public partial class Player : CharacterBody2D
 
 	public override void _Ready()
 	{
+		AddToGroup("player");
+
 		_torso = GetNodeOrNull<AnimatedSprite2D>("Torso");
 		_legs = GetNodeOrNull<AnimatedSprite2D>("Legs");
 		_hands = GetNodeOrNull<AnimatedSprite2D>("Hands");
@@ -79,7 +121,40 @@ public partial class Player : CharacterBody2D
 			_arc.Visible = false;
 		}
 
+		var stomp = GetNodeOrNull<Area2D>("StompBox");
+		if (stomp != null)
+			stomp.BodyEntered += OnStomp;
+
+		_hp = MaxHealth;
+		CreateBloodPixel();
+		CreateDeathSprite();
+
 		ApplyFacing();
+	}
+
+	private void CreateBloodPixel()
+	{
+		// цвет крови взят из анимации смерти героя (#8A1C26)
+		var img = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+		img.SetPixel(0, 0, new Color(138f / 255f, 28f / 255f, 38f / 255f));
+		_bloodPixel = ImageTexture.CreateFromImage(img);
+	}
+
+	private void CreateDeathSprite()
+	{
+		_deathFrames = GD.Load<SpriteFrames>("res://sprites/GG_sprites/hero_death_animation.aseprite");
+		if (_deathFrames == null)
+			return;
+
+		_deathFrames.SetAnimationLoopMode("default", SpriteFrames.LoopMode.None);
+
+		_deathSprite = new AnimatedSprite2D
+		{
+			Name = "DeathSprite",
+			SpriteFrames = _deathFrames,
+			Visible = false,
+		};
+		AddChild(_deathSprite);
 	}
 
 	// корпус/руки/пушка смотрят на прицел только во время стрельбы
@@ -247,7 +322,16 @@ public partial class Player : CharacterBody2D
 	public override void _PhysicsProcess(double delta)
 	{
 		float dt = (float)delta;
+
+		if (_dead)
+		{
+			TickDeathFall(dt);
+			return;
+		}
+
 		Vector2 v = Velocity;
+
+		TickInvulnerability(dt);
 
 		_shooting = Input.IsActionPressed("shoot");
 		UpdateAim();
@@ -289,6 +373,8 @@ public partial class Player : CharacterBody2D
 
 		float fallSpeed = v.Y;
 
+		CheckStompFall(dt, ref v);
+
 		Velocity = v;
 		MoveAndSlide();
 
@@ -315,8 +401,338 @@ public partial class Player : CharacterBody2D
 		else
 			PlayAll("idle");
 
+		_stompTimer = Mathf.Max(0f, _stompTimer - dt);
+
+		UpdateFaceBlood();
 		ApplyFacing();
 		HandleShooting(dt);
+	}
+
+	// прыжок сверху на жука: урон + отскок
+	private void OnStomp(Node2D body)
+	{
+		if (_stompTimer > 0f || Velocity.Y <= 0f)
+			return;
+
+		if (body is Beetle beetle)
+			DoStomp(beetle);
+	}
+
+	// страховка от «проскока» сквозь жука на большой скорости
+	private void CheckStompFall(float dt, ref Vector2 v)
+	{
+		if (_stompTimer > 0f || v.Y <= 0f)
+			return;
+
+		Vector2 from = GlobalPosition + new Vector2(0f, 10f);
+		float reach = Mathf.Max(16f, v.Y * dt + 6f);
+
+		var query = PhysicsRayQueryParameters2D.Create(from, from + new Vector2(0f, reach), 4);
+		query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+		var hit = GetWorld2D().DirectSpaceState.IntersectRay(query);
+		if (hit.Count > 0 && hit["collider"].As<GodotObject>() is Beetle beetle)
+			v.Y = -ApplyStomp(beetle);
+	}
+
+	private void DoStomp(Beetle beetle)
+	{
+		Velocity = new Vector2(Velocity.X, -ApplyStomp(beetle));
+	}
+
+	// наносит урон и возвращает силу отскока (0, если удар уже был)
+	private float ApplyStomp(Beetle beetle)
+	{
+		if (_stompTimer > 0f)
+			return 0f;
+
+		beetle.TakeDamage(1);
+		_stompTimer = 0.25f;
+		return StompBounce;
+	}
+
+	// урон игроку от жука
+	public void TakeDamage(int amount, Vector2 from)
+	{
+		if (_dead || _invulnTimer > 0f || _stompTimer > 0f)
+			return;
+
+		_hp -= amount;
+		_invulnTimer = InvulnerableTime;
+
+		// кровь на лице: 1 / 3 / 5 пикселей
+		_hitsTaken++;
+		if (BloodPixelCounts.Length > 0)
+		{
+			int i = Mathf.Clamp(_hitsTaken - 1, 0, BloodPixelCounts.Length - 1);
+			AddFaceBlood(BloodPixelCounts[i]);
+		}
+
+		// отбрасывание от источника удара
+		float dir = GlobalPosition.X < from.X ? -1f : 1f;
+		Velocity = new Vector2(dir * HurtKnockback, -HurtKnockup);
+
+		if (_hp <= 0)
+			Die();
+	}
+
+	private void TickInvulnerability(float dt)
+	{
+		if (_invulnTimer <= 0f)
+			return;
+
+		_invulnTimer = Mathf.Max(0f, _invulnTimer - dt);
+
+		bool visible = _invulnTimer <= 0f || Mathf.PosMod((int)(_invulnTimer * 16f), 2) == 0;
+		SetBodyVisible(visible);
+	}
+
+	private void SetBodyVisible(bool visible)
+	{
+		if (_torso != null) _torso.Visible = visible;
+		if (_legs != null) _legs.Visible = visible;
+		if (_hands != null) _hands.Visible = visible;
+		if (_weaponPivot != null) _weaponPivot.Visible = visible;
+	}
+
+	// мёртвый герой падает вниз, а не зависает
+	private void TickDeathFall(float dt)
+	{
+		Vector2 v = Velocity;
+
+		if (!IsOnFloor())
+			v.Y = Mathf.Min(v.Y + Gravity * dt, MaxFallSpeed);
+		else
+			v.Y = 0f;
+
+		v.X = Mathf.MoveToward(v.X, 0f, Friction * dt);
+
+		Velocity = v;
+		MoveAndSlide();
+
+		UpdateFaceBlood();
+	}
+
+	// --- кровь на лице -----------------------------------------------------
+
+	private void AddFaceBlood(int count)
+	{
+		if (_bloodPixel == null || _torso == null || _torso.SpriteFrames == null)
+			return;
+
+		var sample = GetFace(_torso.SpriteFrames, _torso.Animation, _torso.Frame, _faceCache);
+		if (sample.Pixels.Length == 0)
+			return;
+
+		int guard = 0;
+		while (_faceBlood.Count < count && guard++ < 200)
+		{
+			Vector2 pixel = sample.Pixels[GD.RandRange(0, sample.Pixels.Length - 1)];
+			Vector2 offset = pixel - sample.Center;
+
+			bool used = false;
+			foreach (var o in _bloodOffsets)
+			{
+				if (o.DistanceSquaredTo(offset) < 0.25f)
+				{
+					used = true;
+					break;
+				}
+			}
+			if (used)
+				continue;
+
+			var blood = new Sprite2D
+			{
+				Texture = _bloodPixel,
+				Centered = true,
+			};
+			_torso.AddChild(blood);
+
+			_faceBlood.Add(blood);
+			_bloodOffsets.Add(offset);
+		}
+
+		UpdateFaceBlood();
+	}
+
+	private void UpdateFaceBlood()
+	{
+		if (_faceBlood.Count == 0)
+			return;
+
+		AnimatedSprite2D sprite = _dead && _deathSprite != null ? _deathSprite : _torso;
+		if (sprite == null || sprite.SpriteFrames == null)
+			return;
+
+		bool death = sprite == _deathSprite;
+		var cache = death ? _deathFaceCache : _faceCache;
+		var sample = GetFace(sprite.SpriteFrames, sprite.Animation, sprite.Frame, cache);
+		bool flip = sprite.FlipH;
+
+		for (int i = 0; i < _faceBlood.Count; i++)
+		{
+			Vector2 p = sample.Center + _bloodOffsets[i];
+			if (flip)
+				p.X = -p.X;
+
+			_faceBlood[i].Position = p;
+		}
+	}
+
+	private FaceSample GetFace(SpriteFrames frames, string anim, int frame,
+		Dictionary<(string, int), FaceSample> cache)
+	{
+		if (!frames.HasAnimation(anim))
+			anim = "default";
+		if (!frames.HasAnimation(anim))
+			return FallbackFace();
+
+		int count = frames.GetFrameCount(anim);
+		if (count <= 0)
+			return FallbackFace();
+
+		frame = Mathf.Clamp(frame, 0, count - 1);
+
+		var key = (anim, frame);
+		if (cache.TryGetValue(key, out var cached))
+			return cached;
+
+		var sample = SampleFace(frames, anim, frame);
+		cache[key] = sample;
+		return sample;
+	}
+
+	// ищем пиксели кожи лица на кадре, чтобы кровь садилась именно на лицо
+	private FaceSample SampleFace(SpriteFrames frames, string anim, int frame)
+	{
+		Texture2D tex = frames.GetFrameTexture(anim, frame);
+		if (tex == null)
+			return FallbackFace();
+
+		Image img;
+		int ox = 0, oy = 0, w, h;
+
+		if (tex is AtlasTexture atlas && atlas.Atlas != null)
+		{
+			img = atlas.Atlas.GetImage();
+			Rect2 region = atlas.Region;
+			ox = (int)region.Position.X;
+			oy = (int)region.Position.Y;
+			w = (int)region.Size.X;
+			h = (int)region.Size.Y;
+		}
+		else
+		{
+			img = tex.GetImage();
+			w = img?.GetWidth() ?? 0;
+			h = img?.GetHeight() ?? 0;
+		}
+
+		if (img == null || w <= 0 || h <= 0)
+			return FallbackFace();
+
+		if (img.IsCompressed())
+			img.Decompress();
+
+		var pts = new List<Vector2>();
+		int iw = img.GetWidth();
+		int ih = img.GetHeight();
+
+		for (int y = 0; y < h; y++)
+		{
+			for (int x = 0; x < w; x++)
+			{
+				int sx = ox + x;
+				int sy = oy + y;
+				if (sx < 0 || sy < 0 || sx >= iw || sy >= ih)
+					continue;
+
+				Color c = img.GetPixel(sx, sy);
+				if (c.A < 0.5f)
+					continue;
+				if (Mathf.Abs(c.R * 255f - 235f) > 4f)
+					continue;
+				if (Mathf.Abs(c.G * 255f - 150f) > 4f)
+					continue;
+				if (Mathf.Abs(c.B * 255f - 95f) > 4f)
+					continue;
+
+				pts.Add(new Vector2(x - w * 0.5f + 0.5f, y - h * 0.5f + 0.5f));
+			}
+		}
+
+		if (pts.Count == 0)
+			return FallbackFace();
+
+		Vector2 center = Vector2.Zero;
+		foreach (var p in pts)
+			center += p;
+		center /= pts.Count;
+
+		return new FaceSample(center, pts.ToArray());
+	}
+
+	// запасной вариант: пиксели лица из базового кадра 32×32
+	private static FaceSample FallbackFace()
+	{
+		Vector2[] pixels =
+		{
+			new(14 - 15.5f, 7 - 15.5f),
+			new(15 - 15.5f, 7 - 15.5f),
+			new(17 - 15.5f, 7 - 15.5f),
+			new(14 - 15.5f, 8 - 15.5f),
+			new(15 - 15.5f, 8 - 15.5f),
+			new(16 - 15.5f, 8 - 15.5f),
+			new(17 - 15.5f, 8 - 15.5f),
+			new(14 - 15.5f, 9 - 15.5f),
+			new(15 - 15.5f, 9 - 15.5f),
+			new(16 - 15.5f, 9 - 15.5f),
+		};
+
+		Vector2 center = Vector2.Zero;
+		foreach (var p in pixels)
+			center += p;
+		center /= pixels.Length;
+
+		return new FaceSample(center, pixels);
+	}
+
+	private void Die()
+	{
+		_dead = true;
+		_hp = 0;
+		Velocity = Vector2.Zero;
+
+		SetBodyVisible(false);
+		_laser?.Deactivate();
+
+		GetNodeOrNull<Area2D>("StompBox")
+			?.SetDeferred(Area2D.PropertyName.Monitoring, false);
+
+		float delay = 1.2f;
+
+		if (_deathSprite != null)
+		{
+			_deathSprite.Visible = true;
+			_deathSprite.FlipH = _facingLeft;
+			_deathSprite.Play("default");
+
+			// переносим кровь с лица на анимацию смерти
+			foreach (var blood in _faceBlood)
+			{
+				blood.GetParent()?.RemoveChild(blood);
+				_deathSprite.AddChild(blood);
+			}
+
+			int count = _deathSprite.SpriteFrames.GetFrameCount("default");
+			float fps = (float)_deathSprite.SpriteFrames.GetAnimationSpeed("default");
+			if (count > 0 && fps > 0f)
+				delay = count / fps + 0.6f;
+		}
+
+		var timer = GetTree().CreateTimer(delay);
+		timer.Timeout += () => GetTree().ReloadCurrentScene();
 	}
 
 	private void HandleShooting(float dt)
