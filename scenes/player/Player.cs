@@ -451,6 +451,8 @@ public partial class Player : CharacterBody2D
 		return StompBounce;
 	}
 
+	public bool IsDead => _dead;
+
 	// урон игроку от жука
 	public void TakeDamage(int amount, Vector2 from)
 	{
