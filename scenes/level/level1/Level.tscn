@@ -3,7 +3,7 @@
 [ext_resource type="TileSet" uid="uid://tsi14i4lofyg" path="res://scenes/level/level_tileset.tres" id="1_fy017"]
 [ext_resource type="PackedScene" uid="uid://bdlq35vr8i2ov" path="res://scenes/player/player.tscn" id="2_1igfp"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/Beetle.tscn" id="3_r08t6"]
-[ext_resource type="Script" path="res://scenes/level/Level.cs" id="4_level"]
+[ext_resource type="Script" uid="uid://cehkj52fd0rov" path="res://scenes/level/Level.cs" id="4_level"]
 
 [node name="Level" type="Node2D" unique_id=864101225]
 script = ExtResource("4_level")
