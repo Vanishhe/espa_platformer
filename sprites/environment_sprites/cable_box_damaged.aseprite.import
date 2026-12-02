@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://b2j2qgqwh5385"
+path="res://.godot/imported/cable_box_damaged.aseprite-5ed0d6554ec0cbd3904ecfe2bbcdae3b.res"
+
+[deps]
+
+source_file="res://sprites/environment_sprites/cable_box_damaged.aseprite"
+dest_files=["res://.godot/imported/cable_box_damaged.aseprite-5ed0d6554ec0cbd3904ecfe2bbcdae3b.res"]
+
+[params]
+

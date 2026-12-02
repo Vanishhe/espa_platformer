@@ -1,0 +1,51 @@
+[gd_scene format=3 uid="uid://bdlq35vr8i2ov"]
+
+[ext_resource type="Script" uid="uid://cdl5qnv2ltupq" path="res://scenes/player/Player.cs" id="1_8afob"]
+[ext_resource type="SpriteFrames" uid="uid://h2ng5wnakb5g" path="res://sprites/GG_sprites/main_animations_legs.ase_layer" id="2_75vfm"]
+[ext_resource type="SpriteFrames" uid="uid://b33hrb5oy47gx" path="res://sprites/GG_sprites/main_animations_torso.ase_layer" id="3_0owmy"]
+[ext_resource type="SpriteFrames" uid="uid://dncv0wvissbu2" path="res://sprites/GG_sprites/GG_weapon/welder_sprite.aseprite" id="3_p47bc"]
+[ext_resource type="SpriteFrames" uid="uid://dmxtqidpua6tb" path="res://sprites/GG_sprites/GG_weapon/welder_arc.aseprite" id="4_75vfm"]
+[ext_resource type="SpriteFrames" uid="uid://duc87bqfqc1fn" path="res://sprites/GG_sprites/main_animations_hands.ase_layer" id="6_qek5x"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_82age"]
+size = Vector2(18, 28)
+
+[node name="Player" type="CharacterBody2D" unique_id=1551709442]
+script = ExtResource("1_8afob")
+
+[node name="Legs" type="AnimatedSprite2D" parent="." unique_id=1175500714]
+sprite_frames = ExtResource("2_75vfm")
+animation = &"idle"
+
+[node name="Torso" type="AnimatedSprite2D" parent="." unique_id=1979793328]
+sprite_frames = ExtResource("3_0owmy")
+animation = &"idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=2042256157]
+position = Vector2(-1, 2)
+shape = SubResource("RectangleShape2D_82age")
+
+[node name="WeaponPivot" type="Node2D" parent="." unique_id=246570355]
+
+[node name="Recoil" type="Node2D" parent="WeaponPivot" unique_id=854855932]
+
+[node name="Gun" type="AnimatedSprite2D" parent="WeaponPivot/Recoil" unique_id=1272366996]
+sprite_frames = ExtResource("3_p47bc")
+centered = false
+offset = Vector2(-1, -7)
+
+[node name="Muzzle" type="Marker2D" parent="WeaponPivot/Recoil/Gun" unique_id=1258239941]
+position = Vector2(19, -3)
+
+[node name="Arc" type="AnimatedSprite2D" parent="WeaponPivot/Recoil/Gun" unique_id=1036271679]
+position = Vector2(19, -3)
+sprite_frames = ExtResource("4_75vfm")
+animation = &"idle"
+centered = false
+offset = Vector2(0, -2)
+
+[node name="Hands" type="AnimatedSprite2D" parent="." unique_id=1674389078]
+sprite_frames = ExtResource("6_qek5x")
+animation = &"idle"
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=2132430587]

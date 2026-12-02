@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://c3tvsl51ssb72"
+path="res://.godot/imported/sparkling_wire_tile.aseprite-a0f115a601be491885c3706492f9d96c.res"
+
+[deps]
+
+source_file="res://sprites/tiles/sparkling_wire_tile.aseprite"
+dest_files=["res://.godot/imported/sparkling_wire_tile.aseprite-a0f115a601be491885c3706492f9d96c.res"]
+
+[params]
+

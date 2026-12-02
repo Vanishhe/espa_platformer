@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://cdobexqvv76yq"
+path="res://.godot/imported/damaged_box_sprite.aseprite-6a7a25fc085662fab3d7af9bb70a51cf.res"
+
+[deps]
+
+source_file="res://sprites/environment_sprites/damaged_box_sprite.aseprite"
+dest_files=["res://.godot/imported/damaged_box_sprite.aseprite-6a7a25fc085662fab3d7af9bb70a51cf.res"]
+
+[params]
+

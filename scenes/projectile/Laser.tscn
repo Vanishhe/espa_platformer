@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/projectile/Laser.cs" id="1_laser"]
+[ext_resource type="Texture2D" path="res://sprites/GG_sprites/GG_weapon/welder_shot_pulse.aseprite" id="2_pulse"]
+
+[node name="Laser" type="Node2D"]
+script = ExtResource("1_laser")
+
+[node name="Pulse" type="Sprite2D" parent="."]
+texture = ExtResource("2_pulse")

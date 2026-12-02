@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://b7avxrloadbsi"
+path="res://.godot/imported/cologne_rtile.aseprite-7f7f07808acb2062622c81079d5486c2.res"
+
+[deps]
+
+source_file="res://sprites/tiles/cologne_rtile.aseprite"
+dest_files=["res://.godot/imported/cologne_rtile.aseprite-7f7f07808acb2062622c81079d5486c2.res"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://brnv6pex8qak"
+path="res://.godot/imported/Floor_cologne_main_tile.aseprite-a70a8aab1879ae4d37e6db9513db02dd.res"
+
+[deps]
+
+source_file="res://sprites/tiles/Floor_cologne_main_tile.aseprite"
+dest_files=["res://.godot/imported/Floor_cologne_main_tile.aseprite-a70a8aab1879ae4d37e6db9513db02dd.res"]
+
+[params]
+

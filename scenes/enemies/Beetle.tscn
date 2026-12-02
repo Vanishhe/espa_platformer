@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/enemies/Beetle.cs" id="1_beetle"]
+[ext_resource type="SpriteFrames" path="res://sprites/enemies_sprites/bug_warrior/bug_warrior_idle_animation.aseprite" id="2_idle"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_beetle"]
+size = Vector2(20, 14)
+
+[node name="Beetle" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_beetle")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_idle")
+animation = &"default"
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(0, 1)
+shape = SubResource("RectangleShape2D_beetle")

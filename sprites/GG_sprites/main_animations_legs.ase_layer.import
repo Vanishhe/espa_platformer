@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.spriteframes-split-layer"
+type="SpriteFrames"
+uid="uid://h2ng5wnakb5g"
+path="res://.godot/imported/main_animations_legs.ase_layer-28b8f9d1139105b1b839df803f1cc225.res"
+
+[deps]
+
+source_file="res://sprites/GG_sprites/main_animations_legs.ase_layer"
+dest_files=["res://.godot/imported/main_animations_legs.ase_layer-28b8f9d1139105b1b839df803f1cc225.res"]
+
+[params]
+

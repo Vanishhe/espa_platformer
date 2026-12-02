@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://cdds4meq0fa4n"
+path="res://.godot/imported/laying_wire_tile.aseprite-f535f7cb89b71587492dd2692a5a0d2c.res"
+
+[deps]
+
+source_file="res://sprites/tiles/laying_wire_tile.aseprite"
+dest_files=["res://.godot/imported/laying_wire_tile.aseprite-f535f7cb89b71587492dd2692a5a0d2c.res"]
+
+[params]
+

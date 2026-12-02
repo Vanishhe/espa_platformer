@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://dq2au6c81on2o"
+path="res://.godot/imported/bug_warrior_animation.aseprite-ad12d037bbc87b4d9c8afd186e8f9340.res"
+
+[deps]
+
+source_file="res://sprites/animations/bug_warrior_animation.aseprite"
+dest_files=["res://.godot/imported/bug_warrior_animation.aseprite-ad12d037bbc87b4d9c8afd186e8f9340.res"]
+
+[params]
+

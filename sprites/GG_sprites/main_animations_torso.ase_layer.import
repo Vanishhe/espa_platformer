@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.spriteframes-split-layer"
+type="SpriteFrames"
+uid="uid://b33hrb5oy47gx"
+path="res://.godot/imported/main_animations_torso.ase_layer-e66984bc130875ab6531a1f00a13cad5.res"
+
+[deps]
+
+source_file="res://sprites/GG_sprites/main_animations_torso.ase_layer"
+dest_files=["res://.godot/imported/main_animations_torso.ase_layer-e66984bc130875ab6531a1f00a13cad5.res"]
+
+[params]
+

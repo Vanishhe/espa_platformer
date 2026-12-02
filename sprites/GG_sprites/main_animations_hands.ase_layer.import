@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.spriteframes-split-layer"
+type="SpriteFrames"
+uid="uid://duc87bqfqc1fn"
+path="res://.godot/imported/main_animations_hands.ase_layer-b79fcbf1a4629b8b354a6037f009a6e2.res"
+
+[deps]
+
+source_file="res://sprites/GG_sprites/main_animations_hands.ase_layer"
+dest_files=["res://.godot/imported/main_animations_hands.ase_layer-b79fcbf1a4629b8b354a6037f009a6e2.res"]
+
+[params]
+

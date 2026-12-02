@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://knkcpyoq4km1"
+path="res://.godot/imported/box_sprite.aseprite-f8660b5a2fd13bd7d047c540e95d9b3e.res"
+
+[deps]
+
+source_file="res://sprites/environment_sprites/box_sprite.aseprite"
+dest_files=["res://.godot/imported/box_sprite.aseprite-f8660b5a2fd13bd7d047c540e95d9b3e.res"]
+
+[params]
+

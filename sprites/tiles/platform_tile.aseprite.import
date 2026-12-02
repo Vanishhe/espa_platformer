@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://48ml4bcwms48"
+path="res://.godot/imported/platform_tile.aseprite-790aece498423ae3ed90e5fb91a98fe9.res"
+
+[deps]
+
+source_file="res://sprites/tiles/platform_tile.aseprite"
+dest_files=["res://.godot/imported/platform_tile.aseprite-790aece498423ae3ed90e5fb91a98fe9.res"]
+
+[params]
+
