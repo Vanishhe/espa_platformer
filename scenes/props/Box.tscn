@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://b5ugvpdsvpunh"]
+
+[ext_resource type="Texture2D" uid="uid://bal8k8axe66ho" path="res://sprites/props/environment/box_sprite.png" id="1_box"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_box"]
+size = Vector2(24, 17)
+
+[node name="Box" type="StaticBody2D" unique_id=1255295556]
+collision_mask = 0
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=27496670]
+position = Vector2(0, -16)
+texture = ExtResource("1_box")
+
+[node name="Collision" type="CollisionShape2D" parent="." unique_id=5006995]
+position = Vector2(-2, -8.5)
+shape = SubResource("RectangleShape2D_box")

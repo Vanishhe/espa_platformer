@@ -6,6 +6,9 @@
 [ext_resource type="SpriteFrames" uid="uid://dncv0wvissbu2" path="res://sprites/GG_sprites/GG_weapon/welder_sprite.aseprite" id="3_p47bc"]
 [ext_resource type="SpriteFrames" uid="uid://dmxtqidpua6tb" path="res://sprites/GG_sprites/GG_weapon/welder_arc.aseprite" id="4_75vfm"]
 [ext_resource type="SpriteFrames" uid="uid://duc87bqfqc1fn" path="res://sprites/GG_sprites/main_animations_hands.ase_layer" id="6_qek5x"]
+[ext_resource type="AudioStream" path="res://audio/sfx/welder/sfx_laser_start.wav" id="7_wstart"]
+[ext_resource type="AudioStream" path="res://audio/sfx/welder/sfx_welder_loop.wav" id="8_wloop"]
+[ext_resource type="AudioStream" path="res://audio/sfx/welder/sfx_welder_stop.wav" id="9_wstop"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_82age"]
 size = Vector2(18, 28)
@@ -62,3 +65,15 @@ collision_mask = 4
 [node name="Shape" type="CollisionShape2D" parent="StompBox"]
 position = Vector2(0, 14)
 shape = SubResource("RectangleShape2D_stomp")
+
+[node name="WelderStart" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("7_wstart")
+volume_db = -4.0
+
+[node name="WelderLoop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("8_wloop")
+volume_db = -8.0
+
+[node name="WelderStop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("9_wstop")
+volume_db = -4.0

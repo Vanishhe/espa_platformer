@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://dy5wqiag1ixrt"
+path="res://.godot/imported/gates_main_tile.aseprite-2fe19c6dd8a0d11f0ff905742107e9a1.res"
+
+[deps]
+
+source_file="res://sprites/props/gates/gates_main_tile.aseprite"
+dest_files=["res://.godot/imported/gates_main_tile.aseprite-2fe19c6dd8a0d11f0ff905742107e9a1.res"]
+
+[params]
+

@@ -1,0 +1,19 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/props/Terminal.cs" id="1_terminal"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_terminal"]
+size = Vector2(14, 26)
+
+[node name="Terminal" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_terminal")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+centered = false
+offset = Vector2(-8, -27)
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -13)
+shape = SubResource("RectangleShape2D_terminal")

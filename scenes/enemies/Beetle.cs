@@ -10,16 +10,24 @@ public partial class Beetle : CharacterBody2D
 	[Export] public float HurtTime = 0.18f;
 	// спрайт нарисован головой влево
 	[Export] public bool FacesLeft = true;
+	// труп, который остаётся после смерти
+	[Export] public Texture2D CorpseTexture;
 
 	[ExportGroup("Атака")]
-	// с какого расстояния замечает игрока
-	[Export] public float AggroRange = 130f;
+	// с какого расстояния замечает игрока (стены не мешают зрению)
+	[Export] public float AggroRange = 160f;
 	// на какой высоте ещё замечает (по вертикали)
-	[Export] public float AggroHeight = 48f;
-	// сила прыжка в начале замаха
+	[Export] public float AggroHeight = 56f;
+	// сила прыжка (замах и прыжок через препятствия)
 	[Export] public float JumpForce = 300f;
+	// с какого расстояния начинает готовить рывок
+	[Export] public float AttackRange = 72f;
+	// на какой высоте ещё атакует
+	[Export] public float AttackHeight = 36f;
 	// длительность замаха (готовит рывок)
 	[Export] public float WindupTime = 0.45f;
+	// скорость сближения
+	[Export] public float ChaseSpeed = 48f;
 	// скорость рывка
 	[Export] public float ChargeSpeed = 210f;
 	// длительность рывка
@@ -28,10 +36,12 @@ public partial class Beetle : CharacterBody2D
 	[Export] public float RecoverTime = 0.55f;
 	// пауза между атаками
 	[Export] public float AggroCooldown = 1.1f;
+	// пауза между прыжками через препятствия
+	[Export] public float ObstacleJumpCooldown = 0.5f;
 
 	private const string Dir = "res://sprites/enemies_sprites/bug_warrior/";
 
-	private enum State { Patrol, Windup, Charge, Recover }
+	private enum State { Patrol, Chase, Windup, Charge, Recover }
 
 	private AnimatedSprite2D _sprite;
 	private CollisionShape2D _collision;
@@ -48,6 +58,7 @@ public partial class Beetle : CharacterBody2D
 	private int _dir = -1;
 	private float _hurtTimer;
 	private float _turnTimer;
+	private float _jumpTimer;
 	private float _stateTimer;
 	private float _aggroTimer;
 	private State _state = State.Patrol;
@@ -91,6 +102,7 @@ public partial class Beetle : CharacterBody2D
 
 		_aggroTimer = Mathf.Max(0f, _aggroTimer - dt);
 		_turnTimer = Mathf.Max(0f, _turnTimer - dt);
+		_jumpTimer = Mathf.Max(0f, _jumpTimer - dt);
 
 		if (_hurtTimer > 0f)
 		{
@@ -105,6 +117,9 @@ public partial class Beetle : CharacterBody2D
 			{
 				case State.Patrol:
 					TickPatrol(dt, ref v);
+					break;
+				case State.Chase:
+					TickChase(dt, ref v);
 					break;
 				case State.Windup:
 					TickWindup(dt, ref v);
@@ -136,8 +151,45 @@ public partial class Beetle : CharacterBody2D
 
 		v.X = _dir * Speed;
 
-		if (_aggroTimer <= 0f && IsOnFloor() && PlayerInRange())
+		// стены не мешают: замечаем игрока и начинаем сближение
+		if (PlayerDetected())
+			StartChase();
+	}
+
+	private void TickChase(float dt, ref Vector2 v)
+	{
+		var player = GetPlayer();
+		if (player == null)
+		{
+			_state = State.Patrol;
+			return;
+		}
+
+		Vector2 d = player.GlobalPosition - GlobalPosition;
+
+		// если игрок ушёл далеко — возвращаемся к патрулю
+		if (!PlayerDetected() && _aggroTimer <= 0f)
+		{
+			_state = State.Patrol;
+			return;
+		}
+
+		// держим направление на игрока
+		if (Mathf.Abs(d.X) > 2f)
+			_dir = d.X < 0f ? -1 : 1;
+
+		v.X = _dir * ChaseSpeed;
+
+		// перепрыгиваем стены и провалы на пути
+		if (ShouldJumpObstacle())
+			v.Y = -JumpForce;
+
+		// атакуем только когда игрок сам открыл огонь и мы уже близко
+		bool inAttackRange = Mathf.Abs(d.X) <= AttackRange && Mathf.Abs(d.Y) <= AttackHeight;
+		if (inAttackRange && _aggroTimer <= 0f && IsOnFloor() && PlayerShooting())
+		{
 			StartWindup(ref v);
+		}
 	}
 
 	private void TickWindup(float dt, ref Vector2 v)
@@ -170,9 +222,20 @@ public partial class Beetle : CharacterBody2D
 		_stateTimer -= dt;
 		if (_stateTimer <= 0f)
 		{
-			_state = State.Patrol;
 			_aggroTimer = AggroCooldown;
+
+			// если игрок всё ещё рядом — продолжаем сближение, а не патруль
+			_state = PlayerDetected() ? State.Chase : State.Patrol;
 		}
+	}
+
+	private void StartChase()
+	{
+		_state = State.Chase;
+
+		var player = GetPlayer();
+		if (player != null)
+			_dir = player.GlobalPosition.X < GlobalPosition.X ? -1 : 1;
 	}
 
 	private void StartWindup(ref Vector2 v)
@@ -227,6 +290,10 @@ public partial class Beetle : CharacterBody2D
 		_hurtTimer = HurtTime;
 		_sprite.Modulate = new Color(1f, 0.45f, 0.45f);
 
+		// удар поднимает жука в агрессию, даже если он был в патруле
+		if (_state == State.Patrol)
+			StartChase();
+
 		if (_damageFrames != null)
 		{
 			_sprite.SpriteFrames = _damageFrames;
@@ -244,11 +311,46 @@ public partial class Beetle : CharacterBody2D
 		{
 			_sprite.SpriteFrames = _deathFrames;
 			_sprite.Play("default");
+			// после анимации смерти спрайт убираем: остаётся ровно один труп
+			_sprite.AnimationFinished += OnDeathAnimationFinished;
+		}
+		else
+		{
+			SpawnCorpse();
 		}
 
 		_collision.SetDeferred(CollisionShape2D.PropertyName.Disabled, true);
 
 		SpawnBlood();
+	}
+
+	private void OnDeathAnimationFinished()
+	{
+		_sprite.AnimationFinished -= OnDeathAnimationFinished;
+		_sprite.Visible = false;
+		SpawnCorpse();
+	}
+
+	private void SpawnCorpse()
+	{
+		if (CorpseTexture == null)
+			return;
+
+		var parent = GetParent();
+		if (parent == null)
+			return;
+
+		// низ спрайта жука примерно на 8 px ниже центра тела
+		var corpse = new Sprite2D
+		{
+			Texture = CorpseTexture,
+			Centered = false,
+			Offset = new Vector2(-CorpseTexture.GetWidth() / 2f, -CorpseTexture.GetHeight()),
+			Position = Position + new Vector2(0f, 8f),
+			FlipH = _sprite.FlipH,
+		};
+
+		parent.AddChild(corpse);
 	}
 
 	private void SpawnBlood()
@@ -319,14 +421,59 @@ public partial class Beetle : CharacterBody2D
 		return _player;
 	}
 
-	private bool PlayerInRange()
+	private bool PlayerDetected()
 	{
 		var player = GetPlayer();
 		if (player == null)
 			return false;
 
+		// расстояние считается без учёта стен: жук замечает игрока за препятствиями
 		Vector2 d = player.GlobalPosition - GlobalPosition;
 		return Mathf.Abs(d.X) <= AggroRange && Mathf.Abs(d.Y) <= AggroHeight;
+	}
+
+	private bool PlayerShooting()
+	{
+		return GetPlayer() is Player player && player.IsShooting;
+	}
+
+	// прыжок через стену или провал, если впереди путь перекрыт
+	private bool ShouldJumpObstacle()
+	{
+		if (!IsOnFloor() || _jumpTimer > 0f)
+			return false;
+
+		bool blocked = IsOnWall() || WallAhead();
+		bool gap = !HasFloorAhead();
+
+		if (!blocked && !gap)
+			return false;
+
+		// если это провал, а игрок не с другой стороны — не сигаем в пустоту
+		if (gap && !blocked)
+		{
+			var player = GetPlayer();
+			if (player == null)
+				return false;
+
+			float toward = (player.GlobalPosition.X - GlobalPosition.X) * _dir;
+			if (toward <= 8f)
+				return false;
+		}
+
+		_jumpTimer = ObstacleJumpCooldown;
+		return true;
+	}
+
+	private bool WallAhead()
+	{
+		Vector2 from = GlobalPosition + new Vector2(0f, -2f);
+		Vector2 to = from + new Vector2(_dir * 14f, 0f);
+
+		var query = PhysicsRayQueryParameters2D.Create(from, to, 1);
+		query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+		return GetWorld2D().DirectSpaceState.IntersectRay(query).Count > 0;
 	}
 
 	private bool HasFloorAhead()

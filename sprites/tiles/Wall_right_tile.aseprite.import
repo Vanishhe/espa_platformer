@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://bvh3dkwelg7w6"
+path="res://.godot/imported/Wall_right_tile.aseprite-fb5d36de577f1e0b9410c5ffecc7f3e1.res"
+
+[deps]
+
+source_file="res://sprites/tiles/Wall_right_tile.aseprite"
+dest_files=["res://.godot/imported/Wall_right_tile.aseprite-fb5d36de577f1e0b9410c5ffecc7f3e1.res"]
+
+[params]
+

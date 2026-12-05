@@ -1,0 +1,14 @@
+[remap]
+
+importer="aseprite_wizard.plugin.noop"
+type="PackedDataContainer"
+uid="uid://cc0v3b5j4mhbd"
+path="res://.godot/imported/background_wall_tile.aseprite-055bf54a4d0be52acf80cb0191895208.res"
+
+[deps]
+
+source_file="res://sprites/tiles/background/background_wall_tile.aseprite"
+dest_files=["res://.godot/imported/background_wall_tile.aseprite-055bf54a4d0be52acf80cb0191895208.res"]
+
+[params]
+

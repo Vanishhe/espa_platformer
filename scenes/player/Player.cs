@@ -1,5 +1,6 @@
-using Godot;
+using System;
 using System.Collections.Generic;
+using Godot;
 
 public partial class Player : CharacterBody2D
 {
@@ -37,8 +38,18 @@ public partial class Player : CharacterBody2D
 	[Export] public float HurtKnockback = 240f;
 	[Export] public float HurtKnockup = 220f;
 
+	// Боекомплект: 1 баллон = TankSeconds секунд непрерывного огня
+	[Export] public int MaxTanks = 4;
+	[Export] public float TankSeconds = 2f;
+	[Export] public int StartTanks = 4;
+	// сварочник сам восстанавливает 1 баллон раз в RechargeTime секунд
+	[Export] public float RechargeTime = 3f;
+
 	// сколько пикселей крови на лице после 1-го, 2-го и 3-го удара
 	[Export] public int[] BloodPixelCounts = { 1, 3, 5 };
+
+	public event Action HealthChanged;
+	public event Action AmmoChanged;
 
 	// "Torso" ведёт анимацию, "Legs"/"Hands" синхронизируются с ним.
 	private AnimatedSprite2D _torso;
@@ -67,8 +78,17 @@ public partial class Player : CharacterBody2D
 	private float _buffer;
 
 	private int _hp;
+	private float _ammoTime;
+	private float _rechargeTimer;
 	private float _invulnTimer;
 	private bool _dead;
+
+	// звук сварочника: старт -> петля -> стоп
+	private AudioStreamPlayer _welderStart;
+	private AudioStreamPlayer _welderLoop;
+	private AudioStreamPlayer _welderStop;
+	private bool _welderSounding;
+	private float _welderStartTimer;
 	private AnimatedSprite2D _deathSprite;
 	private SpriteFrames _deathFrames;
 
@@ -121,15 +141,74 @@ public partial class Player : CharacterBody2D
 			_arc.Visible = false;
 		}
 
+		SetupWelderSound();
+
 		var stomp = GetNodeOrNull<Area2D>("StompBox");
 		if (stomp != null)
 			stomp.BodyEntered += OnStomp;
 
 		_hp = MaxHealth;
+		_ammoTime = Mathf.Clamp(StartTanks, 0, MaxTanks) * TankSeconds;
 		CreateBloodPixel();
 		CreateDeathSprite();
 
 		ApplyFacing();
+	}
+
+	private void SetupWelderSound()
+	{
+		_welderStart = GetNodeOrNull<AudioStreamPlayer>("WelderStart");
+		_welderLoop = GetNodeOrNull<AudioStreamPlayer>("WelderLoop");
+		_welderStop = GetNodeOrNull<AudioStreamPlayer>("WelderStop");
+
+		// WAV-петля по умолчанию без зацикливания — включаем вручную
+		if (_welderLoop?.Stream is AudioStreamWav wav)
+		{
+			wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+			wav.LoopBegin = 0;
+			wav.LoopEnd = (int)(wav.GetLength() * wav.MixRate);
+		}
+	}
+
+	private void UpdateWelderSound(bool firing, float dt)
+	{
+		if (firing)
+		{
+			if (!_welderSounding)
+			{
+				_welderSounding = true;
+				_welderStop?.Stop();
+				_welderStart?.Play();
+				_welderStartTimer = (float)(_welderStart?.Stream?.GetLength() ?? 0.0);
+			}
+
+			if (_welderStartTimer > 0f)
+			{
+				_welderStartTimer -= dt;
+				if (_welderStartTimer <= 0f)
+					_welderLoop?.Play();
+			}
+			else if (_welderLoop != null && !_welderLoop.Playing)
+			{
+				_welderLoop.Play();
+			}
+		}
+		else if (_welderSounding)
+		{
+			_welderSounding = false;
+			_welderStart?.Stop();
+			_welderLoop?.Stop();
+			_welderStop?.Play();
+		}
+	}
+
+	private void SilenceWelder()
+	{
+		_welderSounding = false;
+		_welderStartTimer = 0f;
+		_welderStart?.Stop();
+		_welderLoop?.Stop();
+		_welderStop?.Stop();
 	}
 
 	private void CreateBloodPixel()
@@ -334,6 +413,7 @@ public partial class Player : CharacterBody2D
 		TickInvulnerability(dt);
 
 		_shooting = Input.IsActionPressed("shoot");
+		TickRecharge(dt);
 		UpdateAim();
 
 		// прыжок: буфер ввода
@@ -453,6 +533,40 @@ public partial class Player : CharacterBody2D
 
 	public bool IsDead => _dead;
 
+	// жук реагирует на нажатие огня
+	public bool IsShooting => _shooting;
+
+	public int CurrentHealth => _hp;
+	public int MaxHealthValue => MaxHealth;
+
+	// Сколько баллонов показывать в HUD (округление вверх, без частичной заливки)
+	public int AmmoTanks => Mathf.CeilToInt(_ammoTime / TankSeconds);
+	public int MaxTankCount => MaxTanks;
+
+	public void Heal(int amount)
+	{
+		if (amount <= 0 || _dead)
+			return;
+
+		int before = _hp;
+		_hp = Mathf.Min(MaxHealth, _hp + amount);
+
+		if (_hp != before)
+			HealthChanged?.Invoke();
+	}
+
+	public void AddAmmo(int tanks)
+	{
+		if (tanks <= 0 || _dead)
+			return;
+
+		float before = _ammoTime;
+		_ammoTime = Mathf.Min(MaxTanks * TankSeconds, _ammoTime + tanks * TankSeconds);
+
+		if (!Mathf.IsEqualApprox(_ammoTime, before))
+			AmmoChanged?.Invoke();
+	}
+
 	// урон игроку от жука
 	public void TakeDamage(int amount, Vector2 from)
 	{
@@ -461,6 +575,7 @@ public partial class Player : CharacterBody2D
 
 		_hp -= amount;
 		_invulnTimer = InvulnerableTime;
+		HealthChanged?.Invoke();
 
 		// кровь на лице: 1 / 3 / 5 пикселей
 		_hitsTaken++;
@@ -478,6 +593,27 @@ public partial class Player : CharacterBody2D
 			Die();
 	}
 
+	private void TickRecharge(float dt)
+	{
+		float maxAmmo = MaxTanks * TankSeconds;
+		if (_ammoTime >= maxAmmo)
+		{
+			_rechargeTimer = 0f;
+			return;
+		}
+
+		// во время огня заряд не восстанавливается
+		if (_shooting)
+			return;
+
+		_rechargeTimer += dt;
+		if (_rechargeTimer < RechargeTime)
+			return;
+
+		_rechargeTimer -= RechargeTime;
+		_ammoTime = Mathf.Min(maxAmmo, _ammoTime + TankSeconds);
+		AmmoChanged?.Invoke();
+	}
 	private void TickInvulnerability(float dt)
 	{
 		if (_invulnTimer <= 0f)
@@ -705,9 +841,11 @@ public partial class Player : CharacterBody2D
 		_dead = true;
 		_hp = 0;
 		Velocity = Vector2.Zero;
+		HealthChanged?.Invoke();
 
 		SetBodyVisible(false);
 		_laser?.Deactivate();
+		SilenceWelder();
 
 		GetNodeOrNull<Area2D>("StompBox")
 			?.SetDeferred(Area2D.PropertyName.Monitoring, false);
@@ -741,13 +879,28 @@ public partial class Player : CharacterBody2D
 	{
 		_fireTimer = Mathf.Max(0f, _fireTimer - dt);
 
-		bool firing = _shooting;
+		// огонь только при наличии топлива в баллонах
+		bool firing = _shooting && _ammoTime > 0f;
+		UpdateWelderSound(firing, dt);
 
 		if (_arc != null)
 			_arc.Visible = firing;
 
 		if (!firing)
 		{
+			_laser?.Deactivate();
+			return;
+		}
+
+		// непрерывный расход: 1 баллон = TankSeconds
+		int tanksBefore = AmmoTanks;
+		_ammoTime = Mathf.Max(0f, _ammoTime - dt);
+		if (AmmoTanks != tanksBefore)
+			AmmoChanged?.Invoke();
+
+		if (_ammoTime <= 0f)
+		{
+			_arc.Visible = false;
 			_laser?.Deactivate();
 			return;
 		}
@@ -763,6 +916,8 @@ public partial class Player : CharacterBody2D
 
 		if (_laserHit is Beetle beetle)
 			beetle.TakeDamage(1);
+		else if (_laserHit is Terminal terminal)
+			terminal.Break();
 	}
 
 	private void UpdateLaser()

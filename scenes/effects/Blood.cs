@@ -2,6 +2,8 @@ using Godot;
 
 public partial class Blood : Sprite2D
 {
+	[Export] public Texture2D ParticleTexture;
+
 	public Vector2 Velocity;
 	public float Gravity = 700f;
 	public float Life = 5f;
@@ -11,6 +13,9 @@ public partial class Blood : Sprite2D
 
 	public override void _Ready()
 	{
+		if (ParticleTexture != null)
+			Texture = ParticleTexture;
+
 		_life = Life;
 	}
 

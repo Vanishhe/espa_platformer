@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Espa"
-run/main_scene="uid://ndixmrm2f57k"
+run/main_scene="res://scenes/level/level1/Level.tscn"
 config/features=PackedStringArray("4.7", "C#", "Mobile")
 config/icon="res://icon.svg"
 
