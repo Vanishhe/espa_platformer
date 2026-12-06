@@ -9,6 +9,7 @@
 [ext_resource type="AudioStream" path="res://audio/sfx/welder/sfx_laser_start.wav" id="7_wstart"]
 [ext_resource type="AudioStream" path="res://audio/sfx/welder/sfx_welder_loop.wav" id="8_wloop"]
 [ext_resource type="AudioStream" path="res://audio/sfx/welder/sfx_welder_stop.wav" id="9_wstop"]
+[ext_resource type="PackedScene" path="res://scenes/ui/Hud.tscn" id="10_hud"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_82age"]
 size = Vector2(18, 28)
@@ -68,12 +69,14 @@ shape = SubResource("RectangleShape2D_stomp")
 
 [node name="WelderStart" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("7_wstart")
-volume_db = -4.0
+volume_db = -20.5
 
 [node name="WelderLoop" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("8_wloop")
-volume_db = -8.0
+volume_db = -24.5
 
 [node name="WelderStop" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("9_wstop")
-volume_db = -4.0
+volume_db = -20.5
+
+[node name="Hud" parent="." instance=ExtResource("10_hud")]

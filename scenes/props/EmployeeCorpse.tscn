@@ -4,4 +4,7 @@
 [ext_resource type="Texture2D" path="res://sprites/props/characters/employee_corpse_1.png" id="2_tex"]
 
 [node name="EmployeeCorpse" instance=ExtResource("1_base")]
+texture = ExtResource("2_tex")
+centered = false
+offset = Vector2(-16, -8)
 SpriteTexture = ExtResource("2_tex")

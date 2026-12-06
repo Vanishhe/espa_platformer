@@ -14,6 +14,10 @@ public partial class Pickup : Area2D
 	[Export] public float BobAmplitude = 1.5f;
 	[Export] public float BobSpeed = 2.5f;
 
+	// Текст, который показывается при подборе информационного предмета.
+	[Export] public string Title = "";
+	[Export(PropertyHint.MultilineText)] public string Text = "";
+
 	private AnimatedSprite2D _sprite;
 	private float _time;
 	private Vector2 _spriteHome;
@@ -59,6 +63,10 @@ public partial class Pickup : Area2D
 		else if (Type == Kind.Ammo)
 		{
 			player.AddAmmo(Amount);
+		}
+		else if (Type == Kind.Info)
+		{
+			player.ShowLore(Title, Text);
 		}
 
 		QueueFree();

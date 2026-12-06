@@ -1,0 +1,40 @@
+[gd_scene format=4]
+
+[ext_resource type="TileSet" path="res://scenes/level/level_tileset.tres" id="1_tiles"]
+[ext_resource type="Script" path="res://scenes/level/Level.cs" id="2_level"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/props/Gate.tscn" id="4_gate"]
+[ext_resource type="PackedScene" path="res://scenes/level/KillZone.tscn" id="5_kill"]
+[ext_resource type="PackedScene" path="res://scenes/props/Platform.tscn" id="6_platform"]
+
+[node name="Level" type="Node2D"]
+script = ExtResource("2_level")
+NextScenePath = ""
+
+[node name="Terrain" type="TileMapLayer" parent="."]
+z_index = -2
+tile_set = ExtResource("1_tiles")
+
+[node name="Wires" type="TileMapLayer" parent="."]
+z_index = -1
+tile_set = ExtResource("1_tiles")
+
+[node name="Platforms" type="Node2D" parent="."]
+
+[node name="StartPlatform" parent="Platforms" instance=ExtResource("6_platform")]
+position = Vector2(-48, 16)
+
+[node name="Props" type="Node2D" parent="."]
+z_index = -1
+
+[node name="Pickups" type="Node2D" parent="."]
+z_index = -1
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+position = Vector2(0, 0)
+
+[node name="Gate" parent="." instance=ExtResource("4_gate")]
+position = Vector2(256, 0)
+
+[node name="KillZone" parent="." instance=ExtResource("5_kill")]
+position = Vector2(0, 384)

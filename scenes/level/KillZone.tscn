@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/level/KillZone.cs" id="1_kill"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_kill"]
+resource_local_to_scene = true
+size = Vector2(4096, 64)
+
+[node name="KillZone" type="Area2D"]
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+script = ExtResource("1_kill")
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_kill")

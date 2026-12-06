@@ -29,6 +29,8 @@ public partial class Player : CharacterBody2D
 	[Export(PropertyHint.Range, "0,80,1,degrees")] public float MaxAimDegrees = 15f;
 	// отскок при прыжке на жука
 	[Export] public float StompBounce = 320f;
+	// Ниже этой высоты игрок умирает, даже если на уровне нет KillZone.
+	[Export] public float FallDeathY = 4000f;
 
 	// здоровье
 	[Export] public int MaxHealth = 3;
@@ -64,7 +66,17 @@ public partial class Player : CharacterBody2D
 	private PackedScene _laserScene;
 	private Laser _laser;
 	private GodotObject _laserHit;
+	private readonly List<GodotObject> _laserPropHits = new();
 	private float _fireTimer;
+
+	// Слой, на котором лежат ломаемые пропсы (терминалы, коробки и т.п.).
+	// Луч их задевает, но на них не останавливается.
+	private const uint PropHitMask = 16;
+
+	// Сколько секунд платформа не мешает игроку падать вниз, когда он слезает.
+	private const float DropThroughTime = 0.3f;
+	private float _dropTimer;
+	private readonly List<CollisionShape2D> _dropShapes = new();
 
 	private Vector2 _pivotHome;
 	private bool _facingLeft;
@@ -78,6 +90,10 @@ public partial class Player : CharacterBody2D
 	private float _buffer;
 
 	private int _hp;
+	// Здоровье переносится между уровнями. Статика живёт, пока запущен
+	// процесс игры; -1 означает «игрок ещё не начинал».
+	private static int _carriedHealth = -1;
+	private static int _carriedHits;
 	private float _ammoTime;
 	private float _rechargeTimer;
 	private float _invulnTimer;
@@ -147,10 +163,23 @@ public partial class Player : CharacterBody2D
 		if (stomp != null)
 			stomp.BodyEntered += OnStomp;
 
-		_hp = MaxHealth;
+		// Продолжаем с тем здоровьем, с которым закончили прошлый уровень.
+		// Если здоровье нулевое (например, после смерти) — начинаем с полного.
+		if (_carriedHealth <= 0)
+		{
+			_hp = MaxHealth;
+			_hitsTaken = 0;
+		}
+		else
+		{
+			_hp = Mathf.Min(_carriedHealth, MaxHealth);
+			_hitsTaken = Mathf.Max(0, _carriedHits);
+		}
+
 		_ammoTime = Mathf.Clamp(StartTanks, 0, MaxTanks) * TankSeconds;
 		CreateBloodPixel();
 		CreateDeathSprite();
+		RestoreFaceBlood();
 
 		ApplyFacing();
 	}
@@ -402,9 +431,19 @@ public partial class Player : CharacterBody2D
 	{
 		float dt = (float)delta;
 
+		// Возвращаем коллизию платформы даже если игрок умер во время спуска.
+		TickDropThrough(dt);
+
 		if (_dead)
 		{
 			TickDeathFall(dt);
+			return;
+		}
+
+		// Страховка от падения в бесконечность, если на уровне нет KillZone.
+		if (GlobalPosition.Y > FallDeathY)
+		{
+			Kill();
 			return;
 		}
 
@@ -460,6 +499,10 @@ public partial class Player : CharacterBody2D
 
 		bool onFloor = IsOnFloor();
 
+		// слезть с платформы вниз по кнопке «вниз»
+		if (onFloor && Input.IsActionJustPressed("move_down"))
+			TryDropThroughPlatforms();
+
 		// приземление: только что коснулись пола после падения
 		if (onFloor && !_wasOnFloor && fallSpeed > LandMinImpact)
 			_landTimer = LandHoldTime;
@@ -486,6 +529,68 @@ public partial class Player : CharacterBody2D
 		UpdateFaceBlood();
 		ApplyFacing();
 		HandleShooting(dt);
+	}
+
+	// Если стоим на платформе — на время отключаем её коллизию,
+	// чтобы игрок мог спрыгнуть сквозь неё вниз.
+	private void TryDropThroughPlatforms()
+	{
+		bool onPlatform = false;
+
+		for (int i = 0; i < GetSlideCollisionCount(); i++)
+		{
+			var collider = GetSlideCollision(i).GetCollider();
+			if (collider is not Node node || !node.IsInGroup("platform"))
+				continue;
+
+			onPlatform = true;
+			CollectCollisionShapes(node);
+		}
+
+		if (!onPlatform)
+			return;
+
+		foreach (var shape in _dropShapes)
+		{
+			if (IsInstanceValid(shape))
+				shape.SetDeferred(CollisionShape2D.PropertyName.Disabled, true);
+		}
+
+		_dropTimer = DropThroughTime;
+		Velocity = new Vector2(Velocity.X, Mathf.Max(Velocity.Y, 20f));
+	}
+
+	private void CollectCollisionShapes(Node node)
+	{
+		foreach (var child in node.GetChildren(true))
+		{
+			if (child is CollisionShape2D shape)
+			{
+				if (!_dropShapes.Contains(shape))
+					_dropShapes.Add(shape);
+			}
+			else
+			{
+				CollectCollisionShapes(child);
+			}
+		}
+	}
+
+	private void TickDropThrough(float dt)
+	{
+		if (_dropTimer <= 0f)
+			return;
+
+		_dropTimer -= dt;
+		if (_dropTimer > 0f)
+			return;
+
+		foreach (var shape in _dropShapes)
+		{
+			if (IsInstanceValid(shape))
+				shape.SetDeferred(CollisionShape2D.PropertyName.Disabled, false);
+		}
+		_dropShapes.Clear();
 	}
 
 	// прыжок сверху на жука: урон + отскок
@@ -533,6 +638,12 @@ public partial class Player : CharacterBody2D
 
 	public bool IsDead => _dead;
 
+	// Показать сюжетный текст через HUD (при подборе информационного предмета).
+	public void ShowLore(string title, string text)
+	{
+		GetNodeOrNull<Hud>("Hud")?.ShowLore(title, text);
+	}
+
 	// жук реагирует на нажатие огня
 	public bool IsShooting => _shooting;
 
@@ -552,7 +663,10 @@ public partial class Player : CharacterBody2D
 		_hp = Mathf.Min(MaxHealth, _hp + amount);
 
 		if (_hp != before)
+		{
+			SaveHealthState();
 			HealthChanged?.Invoke();
+		}
 	}
 
 	public void AddAmmo(int tanks)
@@ -591,6 +705,25 @@ public partial class Player : CharacterBody2D
 
 		if (_hp <= 0)
 			Die();
+		else
+			SaveHealthState();
+	}
+
+	private void SaveHealthState()
+	{
+		_carriedHealth = _hp;
+		_carriedHits = _hitsTaken;
+	}
+
+	// Возвращаем кровь на лицо, если игрок пришёл с прошлого уровня раненным.
+	private void RestoreFaceBlood()
+	{
+		if (_hitsTaken <= 0 || BloodPixelCounts.Length == 0)
+			return;
+
+		int hits = Mathf.Min(_hitsTaken, BloodPixelCounts.Length);
+		for (int i = 0; i < hits; i++)
+			AddFaceBlood(BloodPixelCounts[i]);
 	}
 
 	private void TickRecharge(float dt)
@@ -836,10 +969,23 @@ public partial class Player : CharacterBody2D
 		return new FaceSample(center, pixels);
 	}
 
+	// Мгновенная смерть: используется KillZone и страховкой от падения.
+	public void Kill()
+	{
+		if (_dead)
+			return;
+
+		Die();
+	}
+
 	private void Die()
 	{
 		_dead = true;
 		_hp = 0;
+
+		// После смерти следующий запуск уровня начинается с полным здоровьем.
+		_carriedHealth = MaxHealth;
+		_carriedHits = 0;
 		Velocity = Vector2.Zero;
 		HealthChanged?.Invoke();
 
@@ -916,8 +1062,18 @@ public partial class Player : CharacterBody2D
 
 		if (_laserHit is Beetle beetle)
 			beetle.TakeDamage(1);
-		else if (_laserHit is Terminal terminal)
-			terminal.Break();
+
+		// Ломаемые пропсы не останавливают луч — ломаем все, что он задел.
+		foreach (var prop in _laserPropHits)
+		{
+			if (!IsInstanceValid(prop))
+				continue;
+
+			if (prop is Terminal terminal)
+				terminal.Break();
+			else if (prop is Box box)
+				box.Break();
+		}
 	}
 
 	private void UpdateLaser()
@@ -938,20 +1094,79 @@ public partial class Player : CharacterBody2D
 		Vector2 from = _muzzle.GlobalPosition.Round();
 		Vector2 dir = AimDirection();
 
-		var query = PhysicsRayQueryParameters2D.Create(from, from + dir * LaserRange, LaserMask);
+		// Сначала ограничиваем луч краем экрана, и только потом бросаем физический луч
+		// на эту же длину. Иначе урон достаёт врагов за пределами видимой области.
+		float maxLength = Mathf.Min(LaserRange, DistanceToScreenEdge(from, dir));
+
+		// Дуло вынесено вперёд от тела. Если встать вплотную к стене, дуло окажется
+		// уже за её поверхностью, и луч, начатый из дула, пройдёт сквозь стену.
+		// Поэтому стартуем луч чуть позади дула (в районе тела) и вычитаем этот запас.
+		float backoff = from.DistanceTo(GlobalPosition) + 6f;
+		Vector2 rayFrom = from - dir * backoff;
+
+		var query = PhysicsRayQueryParameters2D.Create(
+			rayFrom, rayFrom + dir * (backoff + maxLength), LaserMask);
 		query.CollideWithAreas = true;
 		query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
 
 		var hit = GetWorld2D().DirectSpaceState.IntersectRay(query);
 
-		_laserHit = hit.Count > 0 ? hit["collider"].As<GodotObject>() : null;
+		float length = maxLength;
+		_laserHit = null;
 
-		// луч не выходит за границу экрана
-		float length = Mathf.Min(LaserRange, DistanceToScreenEdge(from, dir));
 		if (hit.Count > 0)
-			length = Mathf.Min(length, (int)Mathf.Round(from.DistanceTo((Vector2)hit["position"])));
+		{
+			// Переводим попадание обратно в дистанцию от дула.
+			float ahead = rayFrom.DistanceTo((Vector2)hit["position"]) - backoff;
+			if (ahead <= 0.5f)
+			{
+				// Стена оказалась позади дула (стоим вплотную) — луч не выпускаем.
+				length = 0f;
+			}
+			else
+			{
+				length = Mathf.Min(length, ahead);
+				_laserHit = hit["collider"].As<GodotObject>();
+			}
+		}
+
+		CollectPropHits(from, dir, length);
 
 		_laser.Activate(from, dir.Angle(), length);
+	}
+
+	// Ищем все ломаемые пропсы на пути луча. Они не укорачивают луч,
+	// поэтому запрос отдельный — по их собственному слою.
+	private void CollectPropHits(Vector2 from, Vector2 dir, float length)
+	{
+		_laserPropHits.Clear();
+		if (length <= 0f)
+			return;
+
+		var space = GetWorld2D().DirectSpaceState;
+		var excluded = new Godot.Collections.Array<Rid>();
+
+		// Пропсов на линии может быть несколько — выбиваем их по одному.
+		for (int i = 0; i < 32; i++)
+		{
+			var query = PhysicsRayQueryParameters2D.Create(from, from + dir * length, PropHitMask);
+			query.CollideWithAreas = true;
+			query.CollideWithBodies = false;
+			query.Exclude = excluded;
+
+			var hit = space.IntersectRay(query);
+			if (hit.Count == 0)
+				break;
+
+			var collider = hit["collider"].As<GodotObject>();
+			if (collider == null)
+				break;
+
+			if (!_laserPropHits.Contains(collider))
+				_laserPropHits.Add(collider);
+
+			excluded.Add(hit["rid"].As<Rid>());
+		}
 	}
 
 	private float DistanceToScreenEdge(Vector2 from, Vector2 dir)

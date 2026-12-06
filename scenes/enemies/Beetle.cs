@@ -12,6 +12,9 @@ public partial class Beetle : CharacterBody2D
 	[Export] public bool FacesLeft = true;
 	// труп, который остаётся после смерти
 	[Export] public Texture2D CorpseTexture;
+	// насколько опустить труп относительно коллизии, чтобы лапы стояли на полу
+	// (у арта лапы чуть ниже низа коллизии)
+	[Export] public float CorpseDrop = 3f;
 
 	[ExportGroup("Атака")]
 	// с какого расстояния замечает игрока (стены не мешают зрению)
@@ -64,6 +67,9 @@ public partial class Beetle : CharacterBody2D
 	private State _state = State.Patrol;
 	private Node2D _player;
 	private bool _dead;
+	private bool _corpsePending;
+
+	public int CurrentHealth => _hp;
 
 	public override void _Ready()
 	{
@@ -91,10 +97,15 @@ public partial class Beetle : CharacterBody2D
 
 	public override void _PhysicsProcess(double delta)
 	{
-		if (_dead)
-			return;
-
 		float dt = (float)delta;
+
+		if (_dead)
+		{
+			// Труп не должен застывать в воздухе: пока не приземлился - падаем.
+			TickDeathFall(dt);
+			return;
+		}
+
 		Vector2 v = Velocity;
 
 		if (!IsOnFloor())
@@ -180,13 +191,22 @@ public partial class Beetle : CharacterBody2D
 
 		v.X = _dir * ChaseSpeed;
 
-		// перепрыгиваем стены и провалы на пути
+		// перепрыгиваем стены и провалы на пути, а также запрыгиваем
+		// к игроку, если он выше нас (например, стоит на платформе).
+		bool playerAbove = d.Y < -AttackHeight * 0.5f && Mathf.Abs(d.X) <= AggroRange;
 		if (ShouldJumpObstacle())
+		{
 			v.Y = -JumpForce;
+		}
+		else if (playerAbove && IsOnFloor() && _jumpTimer <= 0f)
+		{
+			v.Y = -JumpForce;
+			_jumpTimer = ObstacleJumpCooldown;
+		}
 
-		// атакуем только когда игрок сам открыл огонь и мы уже близко
+		// вблизи переходим в замах и рывок — независимо от того, стреляет ли игрок
 		bool inAttackRange = Mathf.Abs(d.X) <= AttackRange && Mathf.Abs(d.Y) <= AttackHeight;
-		if (inAttackRange && _aggroTimer <= 0f && IsOnFloor() && PlayerShooting())
+		if (inAttackRange && _aggroTimer <= 0f && IsOnFloor())
 		{
 			StartWindup(ref v);
 		}
@@ -304,7 +324,8 @@ public partial class Beetle : CharacterBody2D
 	private void Die()
 	{
 		_dead = true;
-		Velocity = Vector2.Zero;
+		// Гасим только горизонталь: тело должно упасть на пол, а не замереть в воздухе.
+		Velocity = new Vector2(0f, Mathf.Min(Velocity.Y, 0f));
 		_sprite.Modulate = Colors.White;
 
 		if (_deathFrames != null)
@@ -316,19 +337,46 @@ public partial class Beetle : CharacterBody2D
 		}
 		else
 		{
-			SpawnCorpse();
+			_corpsePending = true;
 		}
 
-		_collision.SetDeferred(CollisionShape2D.PropertyName.Disabled, true);
-
+		// Коллизию выключаем только после приземления, иначе тело провалится сквозь пол.
 		SpawnBlood();
 	}
 
 	private void OnDeathAnimationFinished()
 	{
 		_sprite.AnimationFinished -= OnDeathAnimationFinished;
-		_sprite.Visible = false;
+		// Не прячем тело сразу: ждём приземления, иначе труп появится в воздухе.
+		_corpsePending = true;
+	}
+
+	private void TickDeathFall(float dt)
+	{
+		Vector2 v = Velocity;
+		v.X = Mathf.MoveToward(v.X, 0f, Friction * dt);
+		if (!IsOnFloor())
+			v.Y = Mathf.Min(v.Y + Gravity * dt, MaxFall);
+
+		Velocity = v;
+		MoveAndSlide();
+
+		if (_corpsePending && IsOnFloor())
+			FinishDeath();
+
+		// Страховка от падения в бесконечность.
+		if (GlobalPosition.Y > 4000f)
+			QueueFree();
+	}
+
+	private void FinishDeath()
+	{
+		_corpsePending = false;
 		SpawnCorpse();
+		_sprite.Visible = false;
+		_collision.SetDeferred(CollisionShape2D.PropertyName.Disabled, true);
+		// Тело больше не двигаем: труп уже лежит на полу.
+		SetPhysicsProcess(false);
 	}
 
 	private void SpawnCorpse()
@@ -340,13 +388,20 @@ public partial class Beetle : CharacterBody2D
 		if (parent == null)
 			return;
 
-		// низ спрайта жука примерно на 8 px ниже центра тела
+		// Выравниваем по видимым пикселям текстуры, а не по её полному размеру:
+		// прозрачные поля PNG иначе заставляют труп "висеть" над полом.
+		Rect2I used = new(0, 0, (int)CorpseTexture.GetWidth(), (int)CorpseTexture.GetHeight());
+		Image image = CorpseTexture.GetImage();
+		if (image != null)
+			used = image.GetUsedRect();
+
+		const float feetY = 8f; // низ коллизии тела (Collision.position.Y + size.Y / 2)
 		var corpse = new Sprite2D
 		{
 			Texture = CorpseTexture,
 			Centered = false,
-			Offset = new Vector2(-CorpseTexture.GetWidth() / 2f, -CorpseTexture.GetHeight()),
-			Position = Position + new Vector2(0f, 8f),
+			Offset = new Vector2(-used.Position.X - used.Size.X / 2f, -used.Position.Y - used.Size.Y),
+			Position = Position + new Vector2(0f, feetY + CorpseDrop),
 			FlipH = _sprite.FlipH,
 		};
 
